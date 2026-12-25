@@ -122,19 +122,24 @@ async function spaceBody(id, test) {
       h('div', { className: 'row' }, h('span', { className: 'tag' }, t('s_' + r.status)), h('span', { className: 'sub' }, when(r.created_at))),
       r.message && h('p', {}, r.message), r.reply && h('p', {}, h('b', {}, '↳ '), r.reply))) : h('p', { className: 'sub' }, t('noReviews'))];
 }
+// 이름을 보여 주고 한 번 더 확인한 뒤 지움 표시한다
+const removeBtn = s => h('button', { className: 'bad', onclick: busy(async () => { if (!confirm(`"${s.name}"\n\n${t('delAsk')}`)) return; await rpc('remove_project', { p_space: s.space_id, p_confirm_name: s.name }); await home(); toast(t('delDone')) }) }, t('delProject'));
+const removedList = l => l.length > 0 && [h('h2', {}, t('delList')), h('section', { className: 'card' }, l.map(s => h('div', { className: 'item row' },
+  h('div', { className: 'grow' }, s.name, h('div', { className: 'sub' }, `${t('delBy')}: ${s.removed_by} · ${when(s.removed_at)}`), h('div', { className: 'sub' }, `${t('delUntil')}: ${when(s.restore_until)}`)),
+  h('button', { className: 'ghost', onclick: busy(async () => { await rpc('restore_project', { p_space: s.space_id }); await home(); toast(t('restored')) }) }, t('restore')))))];
 const spaceCard = (s, test) => { const body = h('div'); let on = false;
   const role = { '담당자': 'owner', '참여자': 'member' }[s.role] || 'admin';
-  const b = h('button', { className: 'ghost', onclick: busy(async () => { if (on) body.replaceChildren(); else body.replaceChildren(...(await spaceBody(s.space_id, test)).flat().filter(Boolean)); on = !on; b.textContent = t(on ? 'close' : 'open') }) }, t('open'));
+  const b = h('button', { className: 'ghost', onclick: busy(async () => { if (on) body.replaceChildren(); else body.replaceChildren(...(await spaceBody(s.space_id, test)).flat().filter(Boolean), ...(role === 'owner' ? [h('p', {}, removeBtn(s))] : [])); on = !on; b.textContent = t(on ? 'close' : 'open') }) }, t('open'));
   return h('section', { className: 'card' }, h('div', { className: 'row' }, h('div', { className: 'grow' }, h('h3', {}, s.name), s.description && h('p', { className: 'sub' }, s.description)), h('span', { className: 'tag' }, t(role)), b), body) };
 async function home() {
-  let spaces, tests, make; try { [spaces, tests, make] = await Promise.all([rpc('my_spaces'), rpc('my_tests'), rpc('create_status').catch(() => null)]) } catch (e) { return denied(e) }
+  let spaces, tests, make, gone; try { [spaces, tests, make, gone] = await Promise.all([rpc('my_spaces'), rpc('my_tests'), rpc('create_status').catch(() => null), rpc('removed_projects').catch(() => [])]) } catch (e) { return denied(e) }
   const mine = tests.filter(x => x.tester);
   let ov = null; try { ov = await rpc('admin_overview') } catch (e) { if (e.code !== '42501') toast(e.message) }
   show(ov && admin(ov), mine.length > 0 && [h('h2', {}, t('toTest')), ...mine.map(x => h('section', { className: 'card row' }, h('div', { className: 'grow' }, h('h3', {}, x.name), x.description && h('p', { className: 'sub' }, x.description)),
       x.published ? h('a', { className: 'btn', href: pageUrl(x.slug) }, t('open')) : h('span', { className: 'tag' }, t('notReady'))))],
     (spaces.length > 0 || !mine.length) && [h('h2', {}, t('projects')), ...(spaces.length ? spaces.map(s => spaceCard(s, tests.find(x => x.space_id === s.space_id))) : [h('p', {}, t('none'))])],
     !ov && make?.allowed && [h('h2', {}, t('newProject')), make.used >= make.max ? h('p', { className: 'sub' }, t('newFull') + ` (${make.used}/${make.max})`) : h('form', { className: 'card', onsubmit: busy(async e => { const f = e.target.elements; await rpc('create_project', { p_name: f.n.value, p_description: f.d.value }); await home() }) },
-      h('label', { htmlFor: 'cn' }, t('projectName')), h('input', { id: 'cn', name: 'n', required: true, maxLength: 80 }), h('label', { htmlFor: 'cd' }, t('projectDesc')), h('input', { id: 'cd', name: 'd', maxLength: 500 }), h('p', {}, h('button', {}, t('create'))))]);
+      h('label', { htmlFor: 'cn' }, t('projectName')), h('input', { id: 'cn', name: 'n', required: true, maxLength: 80 }), h('label', { htmlFor: 'cd' }, t('projectDesc')), h('input', { id: 'cd', name: 'd', maxLength: 500 }), h('p', {}, h('button', {}, t('create'))))], removedList(gone));
 }
 
 // ---- 테스트 페이지 실행 ----
@@ -174,7 +179,7 @@ function admin(ov) {
       h('label', { htmlFor: 'r' }, '역할'), h('select', { id: 'r', name: 'r' }, h('option', { value: 'owner' }, '담당자'), h('option', { value: 'member' }, '참여자')), h('p', { className: 'sub' }, '역할은 프로젝트를 골랐을 때만 적용됩니다.'), h('p', {}, h('button', {}, '초대')))],
     h('h2', {}, '프로젝트와 구성원'),
     ov.spaces.map(s => h('section', { className: 'card' }, h('div', { className: 'row' }, h('div', { className: 'grow' }, h('h3', {}, s.name), h('div', { className: 'sub' }, `${kb(s.bytes)} 사용${s.active ? '' : ' · 닫힘'}`)),
-        h('button', { className: 'ghost', onclick: act(async () => { if (s.active && !confirm(`"${s.name}" 프로젝트를 닫을까요? 자료는 남고 구성원은 들어올 수 없습니다.`)) throw new Error('취소했습니다.'); await rpc('admin_set_space_active', { p_space: s.space_id, p_active: !s.active }) }) }, s.active ? '닫기' : '다시 열기')),
+        h('button', { className: 'ghost', onclick: act(async () => { if (s.active && !confirm(`"${s.name}" 프로젝트를 닫을까요? 자료는 남고 구성원은 들어올 수 없습니다.`)) throw new Error('취소했습니다.'); await rpc('admin_set_space_active', { p_space: s.space_id, p_active: !s.active }) }) }, s.active ? '닫기' : '다시 열기'), removeBtn(s)),
       s.members.map(m => h('div', { className: 'item row' }, h('span', { className: 'grow' }, m.email), h('span', { className: 'tag' }, m.role === 'owner' ? '담당자' : '참여자'),
         h('button', { className: 'bad', onclick: act(async () => { if (!confirm(`${m.email}을(를) 이 프로젝트에서 뺄까요?`)) throw new Error('취소했습니다.'); await rpc('admin_remove_member', { p_space: s.space_id, p_email: m.email }) }) }, '빼기'))))),
     h('h2', {}, '초대한 사람'),
