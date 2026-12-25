@@ -1,0 +1,17 @@
+<!doctype html><html><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; form-action 'none'; base-uri 'none'">
+</head><body><script>
+// 격리된 틀(sandbox) 안에서만 동작한다. 직접 열면 아무것도 하지 않는다.
+if (self.origin === 'null' && parent !== self) {
+  const mem = () => { const m = new Map(); return { getItem: k => m.has(String(k)) ? m.get(String(k)) : null,
+    setItem: (k, v) => { m.set(String(k), String(v)) }, removeItem: k => { m.delete(String(k)) }, clear: () => m.clear(),
+    key: i => [...m.keys()][i] ?? null, get length() { return m.size } } };
+  for (const n of ['localStorage', 'sessionStorage']) Object.defineProperty(window, n, { value: mem() });
+  addEventListener('message', function once(e) {
+    if (e.source !== parent || typeof e.data?.html !== 'string') return;
+    removeEventListener('message', once);
+    document.open(); document.write(e.data.html); document.close();
+  });
+  parent.postMessage('preview-ready', '*');
+}
+</script></body></html>

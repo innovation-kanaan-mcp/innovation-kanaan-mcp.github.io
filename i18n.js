@@ -1,0 +1,24 @@
+window.LANGS = { ko: '한국어', en: 'English', zh: '中文', ja: '日本語', vi: 'Tiếng Việt', id: 'Bahasa Indonesia' };
+window.TEXT = {
+ login:['구글로 로그인','Sign in with Google','使用 Google 登录','Google でログイン','Đăng nhập bằng Google','Masuk dengan Google'],
+ intro:['초대받은 구글 계정으로 로그인해 주세요.','Sign in with the Google account that was invited.','请使用受邀的 Google 账号登录。','招待された Google アカウントでログインしてください。','Hãy đăng nhập bằng tài khoản Google đã được mời.','Masuk dengan akun Google yang sudah diundang.'],
+ logout:['로그아웃','Sign out','退出登录','ログアウト','Đăng xuất','Keluar'],
+ notInvited:['초대되지 않은 계정입니다. 관리자에게 이 메일 주소를 알려 주세요.','This account is not invited. Give this email address to the administrator.','该账号未受邀。请将此邮箱地址告知管理员。','招待されていないアカウントです。このメールアドレスを管理者に伝えてください。','Tài khoản này chưa được mời. Hãy gửi địa chỉ email này cho quản trị viên.','Akun ini belum diundang. Beri tahu alamat email ini ke admin.'],
+ projects:['내 프로젝트','My projects','我的项目','マイプロジェクト','Dự án của tôi','Proyek saya'],
+ none:['아직 들어간 프로젝트가 없습니다.','You are not in any project yet.','您还没有加入任何项目。','参加中のプロジェクトはまだありません。','Bạn chưa tham gia dự án nào.','Anda belum tergabung di proyek mana pun.'],
+ open:['열기','Open','打开','開く','Mở','Buka'], close:['닫기','Close','关闭','閉じる','Đóng','Tutup'],
+ noFiles:['저장된 파일이 없습니다. Claude에게 "내 프로젝트에 저장해 줘"라고 말해 보세요.','No files yet. Ask Claude to "save this to my project".','还没有文件。请对 Claude 说“保存到我的项目”。','ファイルはまだありません。Claude に「プロジェクトに保存して」と頼んでみてください。','Chưa có tệp nào. Hãy nói với Claude: "lưu vào dự án của tôi".','Belum ada file. Minta Claude "simpan ke proyek saya".'],
+ view:['보기','View','查看','表示','Xem','Lihat'], removed:['지움','Removed','已删除','削除済み','Đã xóa','Dihapus'],
+ files:['파일','Files','文件','ファイル','Tệp','File'], feedback:['검토와 의견','Reviews and feedback','审核与意见','レビューと意見','Duyệt và góp ý','Tinjauan dan masukan'],
+ noReviews:['아직 검토 요청이 없습니다.','No review requests yet.','还没有审核请求。','レビュー依頼はまだありません。','Chưa có yêu cầu duyệt.','Belum ada permintaan tinjauan.'],
+ owner:['담당자','Owner','负责人','担当者','Phụ trách','Penanggung jawab'], member:['참여자','Member','参与者','参加者','Thành viên','Anggota'], admin:['관리자 보기','Admin view','管理员查看','管理者表示','Quản trị xem','Tampilan admin'],
+ s_open:['검토 대기','Waiting','待审核','レビュー待ち','Chờ duyệt','Menunggu'], s_changes:['수정 요청','Changes requested','需要修改','修正依頼','Cần sửa','Perlu revisi'], s_approved:['채택','Approved','已采纳','採用','Đã duyệt','Disetujui'], s_rejected:['보류','Not adopted','未采纳','見送り','Không áp dụng','Tidak dipakai'], s_replaced:['새 요청으로 바뀜','Replaced','已被新请求替代','新しい依頼に変更','Đã thay thế','Diganti'],
+ cTitle:['Claude 연결 승인','Connect Claude','授权连接 Claude','Claude の接続を承認','Cho phép kết nối Claude','Izinkan koneksi Claude'],
+ cBody:['승인하면 이 앱이 회원님의 프로젝트 파일을 읽고 저장하며, 검토를 요청할 수 있습니다. 다른 사람의 프로젝트와 회사 운영 시스템에는 접근할 수 없습니다.','If you allow this, the app can read and save files in your projects and request reviews. It cannot reach other people\'s projects or the company\'s live systems.','授权后，此应用可以读取和保存您项目中的文件，并请求审核。它无法访问他人的项目或公司的正式系统。','承認すると、このアプリはあなたのプロジェクトのファイルを読み書きし、レビューを依頼できます。他の人のプロジェクトや会社の本番システムにはアクセスできません。','Nếu cho phép, ứng dụng có thể đọc và lưu tệp trong dự án của bạn và gửi yêu cầu duyệt. Ứng dụng không thể vào dự án của người khác hay hệ thống đang vận hành của công ty.','Jika diizinkan, aplikasi dapat membaca dan menyimpan file di proyek Anda serta meminta tinjauan. Aplikasi tidak bisa membuka proyek orang lain atau sistem perusahaan yang berjalan.'],
+ cApp:['앱','App','应用','アプリ','Ứng dụng','Aplikasi'], cTo:['돌아갈 주소','Returns to','返回地址','戻り先','Quay về','Kembali ke'], cAs:['로그인 계정','Signed in as','登录账号','ログイン中','Đang đăng nhập','Masuk sebagai'],
+ allow:['승인','Allow','授权','承認','Cho phép','Izinkan'], deny:['거절','Deny','拒绝','拒否','Từ chối','Tolak'],
+ cBadHost:['Claude가 아닌 곳에서 온 요청이라 승인할 수 없습니다. 관리자에게 알려 주세요.','This request did not come from Claude, so it cannot be allowed. Tell the administrator.','此请求并非来自 Claude，无法授权。请告知管理员。','Claude 以外からの要求のため承認できません。管理者に知らせてください。','Yêu cầu này không đến từ Claude nên không thể cho phép. Hãy báo cho quản trị viên.','Permintaan ini bukan dari Claude, jadi tidak bisa diizinkan. Beri tahu admin.'],
+ cMissing:['연결 요청 정보가 없습니다. Claude의 커넥터 화면에서 다시 연결해 주세요.','No connection request found. Connect again from the connector screen in Claude.','未找到连接请求。请在 Claude 的连接器页面重新连接。','接続要求が見つかりません。Claude のコネクタ画面からもう一度接続してください。','Không tìm thấy yêu cầu kết nối. Hãy kết nối lại từ màn hình trình kết nối của Claude.','Permintaan koneksi tidak ditemukan. Hubungkan lagi dari layar konektor di Claude.'],
+ fail:['처리하지 못했습니다','Something went wrong','处理失败','処理できませんでした','Không thực hiện được','Gagal diproses'], retry:['다시 시도','Try again','重试','再試行','Thử lại','Coba lagi'], loading:['불러오는 중…','Loading…','加载中…','読み込み中…','Đang tải…','Memuat…'],
+ setup:['아직 설정이 끝나지 않은 화면입니다.','This site is not configured yet.','此页面尚未完成配置。','このページはまだ設定中です。','Trang này chưa được cấu hình.','Situs ini belum dikonfigurasi.']
+};

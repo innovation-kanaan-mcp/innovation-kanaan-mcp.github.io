@@ -1,1 +1,7 @@
-# innovation-kanaan-mcp.github.io
+# Kanaan MCP
+
+로그인, Claude 연결 승인, 관리자 화면입니다. 이 저장소는 공개되어 있습니다.
+
+- 회사 자료, 사람 이름, 비밀 키를 넣지 않습니다. `config.js`에는 공개용 값만 둡니다.
+- 직원이 만든 파일은 여기가 아니라 Supabase의 프로젝트 공간에 저장됩니다.
+- `preview.html`은 직원이 만든 화면을 격리해서 보여 줍니다. sandbox와 CSP 설정을 풀지 않습니다.
