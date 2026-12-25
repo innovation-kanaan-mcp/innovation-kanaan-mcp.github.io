@@ -24,6 +24,10 @@ if (self.origin === 'null' && parent !== self) {
     Object.defineProperty(window, 'localStorage', { value: mem(e.data.ls, v => port.postMessage({ op: 'ls', args: [v] })) });
     Object.defineProperty(window, 'sessionStorage', { value: mem() });
     document.open(); document.write(e.data.html); document.close();
+    // 비밀번호 칸은 쓸 수 없게 하고, 쓰는 중임을 바깥 화면에 알린다 (자동 로그아웃 방지)
+    const block = () => document.querySelectorAll('input[type=password]').forEach(i => { i.value = ''; i.type = 'text'; i.disabled = true; i.placeholder = '⛔ password' });
+    block(); new MutationObserver(block).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['type'] });
+    let last = 0; for (const n of ['pointerdown', 'keydown']) addEventListener(n, () => { if (Date.now() - last > 3e4) { last = Date.now(); parent.postMessage('active', '*') } }, true);
   });
   parent.postMessage('preview-ready', '*');
 }
