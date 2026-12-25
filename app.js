@@ -127,12 +127,14 @@ const spaceCard = (s, test) => { const body = h('div'); let on = false;
   const b = h('button', { className: 'ghost', onclick: busy(async () => { if (on) body.replaceChildren(); else body.replaceChildren(...(await spaceBody(s.space_id, test)).flat().filter(Boolean)); on = !on; b.textContent = t(on ? 'close' : 'open') }) }, t('open'));
   return h('section', { className: 'card' }, h('div', { className: 'row' }, h('div', { className: 'grow' }, h('h3', {}, s.name), s.description && h('p', { className: 'sub' }, s.description)), h('span', { className: 'tag' }, t(role)), b), body) };
 async function home() {
-  let spaces, tests; try { [spaces, tests] = await Promise.all([rpc('my_spaces'), rpc('my_tests')]) } catch (e) { return denied(e) }
+  let spaces, tests, make; try { [spaces, tests, make] = await Promise.all([rpc('my_spaces'), rpc('my_tests'), rpc('create_status').catch(() => null)]) } catch (e) { return denied(e) }
   const mine = tests.filter(x => x.tester);
   let ov = null; try { ov = await rpc('admin_overview') } catch (e) { if (e.code !== '42501') toast(e.message) }
   show(ov && admin(ov), mine.length > 0 && [h('h2', {}, t('toTest')), ...mine.map(x => h('section', { className: 'card row' }, h('div', { className: 'grow' }, h('h3', {}, x.name), x.description && h('p', { className: 'sub' }, x.description)),
       x.published ? h('a', { className: 'btn', href: pageUrl(x.slug) }, t('open')) : h('span', { className: 'tag' }, t('notReady'))))],
-    (spaces.length > 0 || !mine.length) && [h('h2', {}, t('projects')), ...(spaces.length ? spaces.map(s => spaceCard(s, tests.find(x => x.space_id === s.space_id))) : [h('p', {}, t('none'))])]);
+    (spaces.length > 0 || !mine.length) && [h('h2', {}, t('projects')), ...(spaces.length ? spaces.map(s => spaceCard(s, tests.find(x => x.space_id === s.space_id))) : [h('p', {}, t('none'))])],
+    !ov && make?.allowed && [h('h2', {}, t('newProject')), make.used >= make.max ? h('p', { className: 'sub' }, t('newFull') + ` (${make.used}/${make.max})`) : h('form', { className: 'card', onsubmit: busy(async e => { const f = e.target.elements; await rpc('create_project', { p_name: f.n.value, p_description: f.d.value }); await home() }) },
+      h('label', { htmlFor: 'cn' }, t('projectName')), h('input', { id: 'cn', name: 'n', required: true, maxLength: 80 }), h('label', { htmlFor: 'cd' }, t('projectDesc')), h('input', { id: 'cd', name: 'd', maxLength: 500 }), h('p', {}, h('button', {}, t('create'))))]);
 }
 
 // ---- 테스트 페이지 실행 ----
@@ -166,18 +168,18 @@ function admin(ov) {
     h('h2', {}, '새 프로젝트'),
     h('form', { className: 'card', onsubmit: act(e => rpc('admin_create_space', { p_name: val(e, 'n'), p_description: val(e, 'd') })) },
       h('label', { htmlFor: 'n' }, '이름'), h('input', { id: 'n', name: 'n', required: true, maxLength: 80 }), h('label', { htmlFor: 'd' }, '설명'), h('input', { id: 'd', name: 'd' }), h('p', {}, h('button', {}, '만들기'))),
-    live.length ? [h('h2', {}, '사람 초대'), h('form', { className: 'card', onsubmit: act(e => rpc('admin_add_member', { p_space: val(e, 's'), p_email: val(e, 'm'), p_name: val(e, 'pn'), p_role: val(e, 'r') })) },
-      h('label', { htmlFor: 's' }, '프로젝트'), h('select', { id: 's', name: 's' }, live.map(s => h('option', { value: s.space_id }, s.name))),
+    [h('h2', {}, 'Claude로 만들 사람 초대'), h('form', { className: 'card', onsubmit: act(e => val(e, 's') ? rpc('admin_add_member', { p_space: val(e, 's'), p_email: val(e, 'm'), p_name: val(e, 'pn'), p_role: val(e, 'r') }) : rpc('admin_set_creator', { p_email: val(e, 'm'), p_name: val(e, 'pn'), p_allowed: true })) },
+      h('label', { htmlFor: 's' }, '프로젝트'), h('select', { id: 's', name: 's' }, h('option', { value: '' }, '프로젝트 없이 초대 (본인이 만듦)'), live.map(s => h('option', { value: s.space_id }, s.name))),
       h('label', { htmlFor: 'm' }, '구글 계정 메일'), h('input', { id: 'm', name: 'm', type: 'email', required: true }), h('label', { htmlFor: 'pn' }, '이름'), h('input', { id: 'pn', name: 'pn' }),
-      h('label', { htmlFor: 'r' }, '역할'), h('select', { id: 'r', name: 'r' }, h('option', { value: 'owner' }, '담당자'), h('option', { value: 'member' }, '참여자')), h('p', {}, h('button', {}, '초대')))] : [],
+      h('label', { htmlFor: 'r' }, '역할'), h('select', { id: 'r', name: 'r' }, h('option', { value: 'owner' }, '담당자'), h('option', { value: 'member' }, '참여자')), h('p', { className: 'sub' }, '역할은 프로젝트를 골랐을 때만 적용됩니다.'), h('p', {}, h('button', {}, '초대')))],
     h('h2', {}, '프로젝트와 구성원'),
     ov.spaces.map(s => h('section', { className: 'card' }, h('div', { className: 'row' }, h('div', { className: 'grow' }, h('h3', {}, s.name), h('div', { className: 'sub' }, `${kb(s.bytes)} 사용${s.active ? '' : ' · 닫힘'}`)),
         h('button', { className: 'ghost', onclick: act(async () => { if (s.active && !confirm(`"${s.name}" 프로젝트를 닫을까요? 자료는 남고 구성원은 들어올 수 없습니다.`)) throw new Error('취소했습니다.'); await rpc('admin_set_space_active', { p_space: s.space_id, p_active: !s.active }) }) }, s.active ? '닫기' : '다시 열기')),
       s.members.map(m => h('div', { className: 'item row' }, h('span', { className: 'grow' }, m.email), h('span', { className: 'tag' }, m.role === 'owner' ? '담당자' : '참여자'),
         h('button', { className: 'bad', onclick: act(async () => { if (!confirm(`${m.email}을(를) 이 프로젝트에서 뺄까요?`)) throw new Error('취소했습니다.'); await rpc('admin_remove_member', { p_space: s.space_id, p_email: m.email }) }) }, '빼기'))))),
     h('h2', {}, '초대한 사람'),
-    h('section', { className: 'card' }, ov.people.map(p => h('div', { className: 'item row' }, h('span', { className: 'grow' }, p.email, p.name && h('span', { className: 'sub' }, ' ' + p.name)), p.is_admin ? h('span', { className: 'tag' }, '관리자')
-      : h('button', { className: p.active ? 'bad' : 'ghost', onclick: act(async () => { if (p.active && !confirm(`${p.email}의 접속을 막을까요?`)) throw new Error('취소했습니다.'); await rpc('admin_set_person_active', { p_email: p.email, p_active: !p.active }) }) }, p.active ? '접속 막기' : '다시 허용'))))].flat(2);
+    h('section', { className: 'card' }, ov.people.map(p => h('div', { className: 'item row' }, h('span', { className: 'grow' }, p.email, p.name && h('span', { className: 'sub' }, ' ' + p.name)), p.is_admin ? h('span', { className: 'tag' }, '관리자') : [h('button', { className: 'ghost', onclick: act(() => rpc('admin_set_creator', { p_email: p.email, p_name: '', p_allowed: !p.can_create })) }, p.can_create ? '만들기 권한 끄기' : '만들기 권한 켜기'),
+      h('button', { className: p.active ? 'bad' : 'ghost', onclick: act(async () => { if (p.active && !confirm(`${p.email}의 접속을 막을까요?`)) throw new Error('취소했습니다.'); await rpc('admin_set_person_active', { p_email: p.email, p_active: !p.active }) }) }, p.active ? '접속 막기' : '다시 허용')])))].flat(2);
 }
 
 async function draw() {
