@@ -25,3 +25,4 @@ iframe{width:100%;height:70vh;border:1px solid var(--line);border-radius:8px;bac
 a{color:var(--go)}a.btn{display:inline-flex;align-items:center;min-height:42px;padding:9px 12px;border-radius:8px;background:var(--go);color:var(--goink);font-weight:600;text-decoration:none}
 body[data-page=run] main{max-width:none;padding:8px 8px 8px}body[data-page=run]{display:flex;flex-direction:column;min-height:100dvh}body[data-page=run] main{flex:1;width:100%;display:flex;flex-direction:column;gap:8px}body[data-page=run] iframe{flex:1;min-height:75dvh;height:auto}
 .bar{padding:0 4px}main>form{padding:4px}
+header b{white-space:nowrap}@media(max-width:560px){header{gap:6px 8px;padding:10px 14px}header select{width:128px}#who{flex:1 1 55%;order:9}#out{order:10}}

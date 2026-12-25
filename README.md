@@ -1,4 +1,4 @@
-# Kanaan MCP
+# Innovation-KANAAN MCP
 
 로그인, Claude 연결 승인, 관리자 화면입니다. 이 저장소는 공개되어 있습니다.
 

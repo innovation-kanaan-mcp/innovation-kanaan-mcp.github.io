@@ -30,7 +30,7 @@ $('lang').onchange = e => { lang = e.target.value; store.setItem('kmcp-lang', la
 $('out').onclick = async () => { await sb.auth.signOut({ scope: 'local' }); user = null;
   try { Object.keys(localStorage).filter(k => k.startsWith('kmcp-ls-')).forEach(k => localStorage.removeItem(k)) } catch {} draw() };
 
-const login = () => show(h('h1', {}, page === 'consent' ? t('cTitle') : page === 'run' ? t('testPage') : 'Kanaan MCP'), h('p', {}, t('intro')),
+const login = () => show(h('h1', {}, page === 'consent' ? t('cTitle') : page === 'run' ? t('testPage') : 'Innovation-KANAAN MCP'), h('p', {}, t('intro')),
   h('button', { onclick: busy(async () => {
     const here = new URL(location.href), id = here.searchParams.get('authorization_id'); here.hash = '';
     const app = here.searchParams.get('p');
@@ -63,7 +63,7 @@ async function consent() {
     h('div', { className: 'row' }, good && h('button', { onclick: answer('approveAuthorization') }, t('allow')),
       h('button', { className: 'ghost', onclick: answer('denyAuthorization') }, t('deny'))));
 }
-const denied = e => show(h('h1', {}, 'Kanaan MCP'),
+const denied = e => show(h('h1', {}, 'Innovation-KANAAN MCP'),
   e.code === '42501' ? h('p', {}, t('notInvited')) : h('p', {}, t('fail') + ': ' + e.message), h('p', { className: 'sub' }, user.email),
   h('button', { className: 'ghost', onclick: () => draw() }, t('retry')));
 
