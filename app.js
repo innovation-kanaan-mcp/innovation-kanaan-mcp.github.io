@@ -12,7 +12,7 @@ const h = (tag, props = {}, ...kids) => {
   for (const [k, v] of Object.entries(props)) k.startsWith('on') ? e.addEventListener(k.slice(2), v) : k in e ? e[k] = v : e.setAttribute(k, v);
   e.append(...kids.flat().filter(x => x != null && x !== false)); return e;
 };
-const show = (...x) => app.replaceChildren(...x.flat().filter(Boolean));
+const show = (...x) => app.replaceChildren(...x.flat(3).filter(Boolean));
 let timer; const toast = m => { $('toast').textContent = m; $('toast').className = 'on'; clearTimeout(timer); timer = setTimeout(() => $('toast').className = '', 5000) };
 const when = s => new Date(s).toLocaleString(lang, { dateStyle: 'medium', timeStyle: 'short' });
 const kb = n => n < 1024 ? n + ' B' : (n / 1024).toFixed(n < 10240 ? 1 : 0) + ' KB';
@@ -27,12 +27,14 @@ let user = null;
 
 for (const c of codes) $('lang').append(h('option', { value: c, selected: c === lang }, LANGS[c]));
 $('lang').onchange = e => { lang = e.target.value; store.setItem('kmcp-lang', lang); draw() };
-$('out').onclick = async () => { await sb.auth.signOut({ scope: 'local' }); user = null; draw() };
+$('out').onclick = async () => { await sb.auth.signOut({ scope: 'local' }); user = null;
+  try { Object.keys(localStorage).filter(k => k.startsWith('kmcp-ls-')).forEach(k => localStorage.removeItem(k)) } catch {} draw() };
 
-const login = () => show(h('h1', {}, page === 'consent' ? t('cTitle') : 'Kanaan MCP'), h('p', {}, t('intro')),
+const login = () => show(h('h1', {}, page === 'consent' ? t('cTitle') : page === 'run' ? t('testPage') : 'Kanaan MCP'), h('p', {}, t('intro')),
   h('button', { onclick: busy(async () => {
-    const here = new URL(location.href), id = here.searchParams.get('authorization_id');
-    here.hash = ''; here.search = id && page === 'consent' ? '?authorization_id=' + encodeURIComponent(id) : '';
+    const here = new URL(location.href), id = here.searchParams.get('authorization_id'); here.hash = '';
+    const app = here.searchParams.get('p');
+    here.search = id && page === 'consent' ? '?authorization_id=' + encodeURIComponent(id) : app && page === 'run' ? '?p=' + encodeURIComponent(app) : '';
     const { error } = await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: here.href, queryParams: { prompt: 'select_account' } } });
     if (error) throw error;
   }) }, t('login')));
@@ -66,34 +68,85 @@ const denied = e => show(h('h1', {}, 'Kanaan MCP'),
   h('button', { className: 'ghost', onclick: () => draw() }, t('retry')));
 
 // ---- 프로젝트 보기 ----
-function viewer(box, f) {
+function viewer(box, f, space) {
   const x = h('button', { className: 'ghost', onclick: () => box.replaceChildren() }, t('close'));
   const head = h('div', { className: 'row' }, h('b', { className: 'grow' }, `${f.path} · v${f.version}`), x);
   if (!/\.html?$/i.test(f.path)) return box.replaceChildren(head, h('pre', {}, f.content));
   // 직원이 만든 화면은 로그인 정보와 외부 통신이 차단된 틀 안에서만 연다
-  const fr = h('iframe', { title: f.path, src: root + 'preview.html' }); fr.setAttribute('sandbox', 'allow-scripts allow-forms allow-modals');
-  const once = e => { if (e.source === fr.contentWindow && e.data === 'preview-ready') { removeEventListener('message', once); fr.contentWindow.postMessage({ html: f.content }, '*') } };
-  addEventListener('message', once); box.replaceChildren(head, fr);
+  box.replaceChildren(head, frame(f.content, space, f.path));
 }
-async function spaceBody(id) {
-  const [files, revs] = await Promise.all([rpc('list_files', { p_space: id }), rpc('read_feedback', { p_space: id })]);
-  const box = h('div');
-  return [h('h2', {}, t('files')), files.length ? files.map(f => h('div', { className: 'item row' },
+// 격리 틀을 만들고, 그 안의 페이지가 요청한 DB 작업을 이 프로젝트로만 대신 처리한다
+function frame(html, space, title, me = user.email.split('@')[0]) {
+  const fr = h('iframe', { title, src: root + 'preview.html' }); fr.setAttribute('sandbox', 'allow-scripts allow-forms allow-modals allow-downloads');
+  const box = 'kmcp-ls-' + user.id + '-' + space, ops = {
+    list: (table, o = {}) => rpc('find_rows', { p_space: space, p_table: table, p_filter: o.filter || {}, p_sort: o.sort || null, p_limit: o.limit ?? 100, p_offset: o.offset || 0 }),
+    add: (table, rows) => rpc('add_rows', { p_space: space, p_table: table, p_rows: rows }),
+    update: (table, id, c) => rpc('change_row', { p_space: space, p_table: table, p_id: id, p_changes: c }),
+    remove: (table, id) => rpc('remove_rows', { p_space: space, p_table: table, p_ids: [].concat(id) }),
+    tables: () => rpc('list_tables', { p_space: space }) };
+  let port;
+  const ready = e => {
+    if (!fr.isConnected && port) return removeEventListener('message', ready);
+    if (e.source !== fr.contentWindow || e.data !== 'preview-ready') return;
+    port?.close(); const ch = new MessageChannel(); port = ch.port1;
+    port.onmessage = async ({ data: { id, op, args } }) => {
+      if (op === 'ls') { const v = JSON.stringify(args[0]); if (v.length < 200000) try { store.setItem(box, v) } catch {} return }
+      try { if (!Object.hasOwn(ops, op)) throw new Error('unknown'); ch.port1.postMessage({ id, value: await ops[op](...args) }) }
+      catch (x) { ch.port1.postMessage({ id, error: String(x.message || x) }) }
+    };
+    let ls = {}; try { ls = JSON.parse(store.getItem(box) || '{}') } catch {}
+    fr.contentWindow.postMessage({ html, ls, me }, '*', [ch.port2]);
+  };
+  addEventListener('message', ready); return fr;
+}
+const pageUrl = slug => new URL(root + 'app?p=' + slug, location.href).href;
+function testers(id, list) {
+  const box = h('div'), draw = l => box.replaceChildren(h('h2', {}, t('testers')), h('p', { className: 'sub' }, t('testersHelp')),
+    ...l.map(p => h('div', { className: 'item row' }, h('span', { className: 'grow' }, p.email, p.name && h('span', { className: 'sub' }, ' ' + p.name)), !p.active && h('span', { className: 'tag' }, t('blocked')),
+      h('button', { className: 'bad', onclick: busy(async () => { if (!confirm(t('removeAsk') + '\n' + p.email)) return; await rpc('remove_tester', { p_space: id, p_email: p.email }); draw(await rpc('list_testers', { p_space: id })) }) }, t('remove')))),
+    h('form', { onsubmit: busy(async e => { const f = e.target.elements; await rpc('add_tester', { p_space: id, p_email: f.m.value, p_name: f.n.value }); draw(await rpc('list_testers', { p_space: id })); toast(t('invited')) }) },
+      h('div', { className: 'row' }, h('input', { name: 'm', type: 'email', required: true, placeholder: t('gmail'), 'aria-label': t('gmail') }), h('input', { name: 'n', maxLength: 80, placeholder: t('name'), 'aria-label': t('name') }), h('button', {}, t('invite')))));
+  draw(list); return box;
+}
+async function spaceBody(id, test) {
+  const [files, revs, notes, people] = await Promise.all([rpc('list_files', { p_space: id }), rpc('read_feedback', { p_space: id }), rpc('read_comments', { p_space: id }), test?.can_invite ? rpc('list_testers', { p_space: id }) : null]);
+  const box = h('div'), url = test?.published && pageUrl(test.slug);
+  return [h('h2', {}, t('testPage')), url ? h('div', { className: 'row' }, h('a', { className: 'grow', href: url, target: '_blank', rel: 'noopener' }, url), h('button', { className: 'ghost', onclick: busy(async () => { await navigator.clipboard.writeText(url); toast(t('copied')) }) }, t('copy'))) : h('p', { className: 'sub' }, t('notPublished')),
+    people && testers(id, people),
+    h('h2', {}, t('notes')), notes.length ? notes.map(c => h('div', { className: 'item' }, h('div', { className: 'sub' }, `${c.from} · ${when(c.created_at)}` + (c.page_version ? ` · v${c.page_version}` : '')), h('p', {}, c.body))) : h('p', { className: 'sub' }, t('noNotes')),
+    h('h2', {}, t('files')), files.length ? files.map(f => h('div', { className: 'item row' },
       h('div', { className: 'grow' }, f.path, h('div', { className: 'sub' }, `v${f.version} · ${kb(f.bytes)} · ${when(f.updated_at)} · ${f.author}`)),
-      f.removed ? h('span', { className: 'tag' }, t('removed')) : h('button', { className: 'ghost', onclick: busy(async () => { viewer(box, await rpc('read_file', { p_space: id, p_path: f.path })); box.scrollIntoView({ block: 'nearest' }) }) }, t('view'))))
+      f.removed ? h('span', { className: 'tag' }, t('removed')) : h('button', { className: 'ghost', onclick: busy(async () => { viewer(box, await rpc('read_file', { p_space: id, p_path: f.path }), id); box.scrollIntoView({ block: 'nearest' }) }) }, t('view'))))
       : h('p', { className: 'sub' }, t('noFiles')), box,
     h('h2', {}, t('feedback')), revs.length ? revs.map(r => h('div', { className: 'item' },
       h('div', { className: 'row' }, h('span', { className: 'tag' }, t('s_' + r.status)), h('span', { className: 'sub' }, when(r.created_at))),
       r.message && h('p', {}, r.message), r.reply && h('p', {}, h('b', {}, '↳ '), r.reply))) : h('p', { className: 'sub' }, t('noReviews'))];
 }
-const spaceCard = s => { const body = h('div'); let on = false;
+const spaceCard = (s, test) => { const body = h('div'); let on = false;
   const role = { '담당자': 'owner', '참여자': 'member' }[s.role] || 'admin';
-  const b = h('button', { className: 'ghost', onclick: busy(async () => { if (on) body.replaceChildren(); else body.replaceChildren(...(await spaceBody(s.space_id)).flat().filter(Boolean)); on = !on; b.textContent = t(on ? 'close' : 'open') }) }, t('open'));
+  const b = h('button', { className: 'ghost', onclick: busy(async () => { if (on) body.replaceChildren(); else body.replaceChildren(...(await spaceBody(s.space_id, test)).flat().filter(Boolean)); on = !on; b.textContent = t(on ? 'close' : 'open') }) }, t('open'));
   return h('section', { className: 'card' }, h('div', { className: 'row' }, h('div', { className: 'grow' }, h('h3', {}, s.name), s.description && h('p', { className: 'sub' }, s.description)), h('span', { className: 'tag' }, t(role)), b), body) };
 async function home() {
-  let spaces; try { spaces = await rpc('my_spaces') } catch (e) { return denied(e) }
+  let spaces, tests; try { [spaces, tests] = await Promise.all([rpc('my_spaces'), rpc('my_tests')]) } catch (e) { return denied(e) }
+  const mine = tests.filter(x => x.tester);
   let ov = null; try { ov = await rpc('admin_overview') } catch (e) { if (e.code !== '42501') toast(e.message) }
-  show(ov && admin(ov), h('h2', {}, t('projects')), spaces.length ? spaces.map(spaceCard) : h('p', {}, t('none')));
+  show(ov && admin(ov), mine.length > 0 && [h('h2', {}, t('toTest')), ...mine.map(x => h('section', { className: 'card row' }, h('div', { className: 'grow' }, h('h3', {}, x.name), x.description && h('p', { className: 'sub' }, x.description)),
+      x.published ? h('a', { className: 'btn', href: pageUrl(x.slug) }, t('open')) : h('span', { className: 'tag' }, t('notReady'))))],
+    (spaces.length > 0 || !mine.length) && [h('h2', {}, t('projects')), ...(spaces.length ? spaces.map(s => spaceCard(s, tests.find(x => x.space_id === s.space_id))) : [h('p', {}, t('none'))])]);
+}
+
+// ---- 테스트 페이지 실행 ----
+async function run() {
+  const slug = new URLSearchParams(location.search).get('p') || '';
+  let d; try { d = await rpc('open_page', { p_slug: slug }) } catch (e) {
+    if (e.code !== '42501') throw e;
+    return show(h('h1', {}, t('testPage')), h('p', {}, t('notTester')), h('p', { className: 'sub' }, user.email), h('button', { className: 'ghost', onclick: () => draw() }, t('retry')));
+  }
+  document.title = d.name;
+  if (!d.published) return show(h('h1', {}, d.name), h('p', {}, t('notReady')), h('button', { className: 'ghost', onclick: () => draw() }, t('retry')));
+  const say = h('textarea', { rows: 3, maxLength: 2000, required: true, 'aria-label': t('comment') });
+  const form = h('form', { hidden: true, onsubmit: busy(async () => { await rpc('send_comment', { p_space: d.space_id, p_body: say.value }); say.value = ''; form.hidden = true; toast(t('sent')) }) }, say, h('div', { className: 'row' }, h('button', {}, t('send')), h('button', { type: 'button', className: 'ghost', onclick: () => { form.hidden = true } }, t('close'))));
+  show(h('div', { className: 'bar row' }, h('b', { className: 'grow' }, d.name), h('span', { className: 'tag' }, t('dummy')), h('button', { className: 'ghost', onclick: () => { form.hidden = false; say.focus() } }, t('comment'))), form, frame(d.content, d.space_id, d.name, d.me));
 }
 
 // ---- 관리자 (한국어) ----
@@ -107,7 +160,7 @@ function admin(ov) {
     ov.open_reviews.map(r => { const reply = h('textarea', { rows: 3, id: 'rv' + r.id }); const box = h('div');
       const go = st => act(async () => { if (st !== 'approved' && !reply.value.trim()) throw new Error('의견을 적어 주세요.'); await rpc('admin_answer_review', { p_review: r.id, p_status: st, p_reply: reply.value.trim() }) });
       return h('section', { className: 'card' }, h('h3', {}, name(r.space_id)), h('p', { className: 'sub' }, `${r.requested_by} · ${when(r.created_at)}`), r.message && h('p', {}, r.message),
-        h('div', { className: 'row' }, Object.entries(r.snapshot).map(([p, v]) => h('button', { className: 'ghost', onclick: busy(async () => viewer(box, await rpc('read_file', { p_space: r.space_id, p_path: p, p_version: v }))) }, `${p} v${v}`))), box,
+        h('div', { className: 'row' }, Object.entries(r.snapshot).map(([p, v]) => h('button', { className: 'ghost', onclick: busy(async () => viewer(box, await rpc('read_file', { p_space: r.space_id, p_path: p, p_version: v }), r.space_id)) }, `${p} v${v}`))), box,
         h('label', { htmlFor: 'rv' + r.id }, '의견'), reply,
         h('div', { className: 'row' }, h('button', { onclick: go('approved') }, '채택'), h('button', { className: 'ghost', onclick: go('changes') }, '수정 요청'), h('button', { className: 'ghost', onclick: go('rejected') }, '보류'))) }),
     h('h2', {}, '새 프로젝트'),
@@ -131,13 +184,15 @@ async function draw() {
   document.documentElement.lang = lang; $('out').textContent = t('logout'); $('out').hidden = !user; $('who').textContent = user?.email || '';
   if (!user) return login();
   show(h('p', {}, t('loading')));
-  try { await (page === 'consent' ? consent() : home()) } catch (e) { show(h('p', {}, t('fail') + ': ' + e.message), h('button', { onclick: () => draw() }, t('retry'))) }
+  try { await (page === 'consent' ? consent() : page === 'run' ? run() : home()) } catch (e) { show(h('p', {}, t('fail') + ': ' + e.message), h('button', { onclick: () => draw() }, t('retry'))) }
 }
 (async () => {
   const q = new URLSearchParams(location.search), h2 = new URLSearchParams(location.hash.slice(1));
   const err = q.get('error_description') || h2.get('error_description');
   const { data } = await sb.auth.getSession(); user = data.session?.user || null;
+  const slug = q.get('p');
   if (page === 'home' && (location.search || location.hash)) history.replaceState(null, '', location.pathname);
+  if (page === 'run' && (q.size > 1 || location.hash)) history.replaceState(null, '', location.pathname + (slug ? '?p=' + encodeURIComponent(slug) : ''));
   await draw(); if (err) toast(err);
 })();
 })();

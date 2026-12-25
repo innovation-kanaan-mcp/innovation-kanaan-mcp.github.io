@@ -1,15 +1,28 @@
-<!doctype html><html><head><meta charset="utf-8">
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; form-action 'none'; base-uri 'none'">
 </head><body><script>
 // 격리된 틀(sandbox) 안에서만 동작한다. 직접 열면 아무것도 하지 않는다.
+// 직원이 만든 페이지는 로그인 정보에 닿지 못하고, 아래 window.db 로만 자기 프로젝트의 표를 쓴다.
 if (self.origin === 'null' && parent !== self) {
-  const mem = () => { const m = new Map(); return { getItem: k => m.has(String(k)) ? m.get(String(k)) : null,
-    setItem: (k, v) => { m.set(String(k), String(v)) }, removeItem: k => { m.delete(String(k)) }, clear: () => m.clear(),
-    key: i => [...m.keys()][i] ?? null, get length() { return m.size } } };
-  for (const n of ['localStorage', 'sessionStorage']) Object.defineProperty(window, n, { value: mem() });
   addEventListener('message', function once(e) {
-    if (e.source !== parent || typeof e.data?.html !== 'string') return;
+    if (e.source !== parent || typeof e.data?.html !== 'string' || !e.ports[0]) return;
     removeEventListener('message', once);
+    const port = e.ports[0], wait = new Map(); let n = 0;
+    port.onmessage = ({ data: { id, value, error } }) => { const w = wait.get(id); wait.delete(id); if (w) error ? w[1](new Error(error)) : w[0](value) };
+    const ask = (op, ...args) => new Promise((yes, no) => { const id = ++n; wait.set(id, [yes, no]); try { port.postMessage({ id, op, args }) } catch (x) { wait.delete(id); no(x) } });
+    const db = Object.freeze({
+      list: async (table, o = {}) => { const r = await ask('list', table, o); return Object.defineProperty(r.rows, 'total', { value: r.total }) },
+      add: async (table, rows) => { const r = await ask('add', table, rows); return Array.isArray(rows) ? r : r[0] },
+      update: (table, id, changes) => ask('update', table, id, changes),
+      remove: (table, id) => ask('remove', table, id),
+      tables: () => ask('tables'), me: Object.freeze({ name: e.data.me }) });
+    Object.defineProperty(window, 'db', { value: db });
+    // localStorage 는 이 프로젝트만의 저장칸으로 바꿔 준다 (임시저장용)
+    const mem = (init, save) => { const m = new Map(Object.entries(init || {})), s = () => save && save(Object.fromEntries(m));
+      return { getItem: k => m.has(String(k)) ? m.get(String(k)) : null, setItem: (k, v) => { m.set(String(k), String(v)); s() }, removeItem: k => { m.delete(String(k)); s() },
+        clear: () => { m.clear(); s() }, key: i => [...m.keys()][i] ?? null, get length() { return m.size } } };
+    Object.defineProperty(window, 'localStorage', { value: mem(e.data.ls, v => port.postMessage({ op: 'ls', args: [v] })) });
+    Object.defineProperty(window, 'sessionStorage', { value: mem() });
     document.open(); document.write(e.data.html); document.close();
   });
   parent.postMessage('preview-ready', '*');
